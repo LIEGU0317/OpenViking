@@ -23,7 +23,7 @@ import { safeError } from './logger.mjs';
 import { RUNTIME_CATALOG, RUNTIME_IDS, classifyModelError } from './runtime-catalog.mjs';
 import { turnFailure } from './runtime-input.mjs';
 import { TASK_INPUT_EVENTS, taskInputHookCommand } from './task-input-hook.mjs';
-import { workerHeartbeatEveryMs } from './worker-heartbeat.mjs';
+import { processIdentity, workerHeartbeatEveryMs } from './worker-heartbeat.mjs';
 
 // The hooks that bring new task inputs into a running Claude Code or Codex
 // worker (task-input-hook.mjs), in the format both CLIs share.
@@ -592,10 +592,11 @@ export class WorkerExecutor {
           cwd: task.workdir, env, shell: false, detached: spawnDetached, stdio: ['ignore', 'pipe', 'pipe'],
         });
         // A heartbeat says the spawned worker process is still alive, not just
-        // that this promise is pending.
+        // that this promise is pending. The daemon persists its pid identity
+        // too, so a later daemon can stop a surviving orphan safely.
         const beat = () => {
           if (stopped || !Number.isInteger(child?.pid) || child.exitCode !== null || child.signalCode !== null) return;
-          try { onHeartbeat?.(); }
+          try { onHeartbeat?.({ pid: child.pid, start: processIdentity(child.pid) }); }
           catch (error) { this.logger?.warn('worker_heartbeat_failed', { task: task.id, error: safeError(error) }); }
         };
         beat();
